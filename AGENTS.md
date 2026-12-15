@@ -6,7 +6,7 @@ This repo is a single Python CLI/library for downloading ERA5 climate data from 
 Copernicus Climate Data Store (CDS). There are **no services, servers, ports, or
 databases** — it is a batch CLI that builds a request, downloads files, and exits.
 The only dependency is `cdsapi` (see `requirements.txt`). Python 3.11+ is required
-(source uses `list[str]` / `X | None` typing).
+(matching `pyproject.toml` and the CI matrix for Python 3.11-3.14).
 
 ### Running / testing without credentials
 

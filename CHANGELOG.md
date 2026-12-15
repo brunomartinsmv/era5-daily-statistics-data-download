@@ -12,7 +12,12 @@ include a short summary and link here rather than duplicating the full changelog
 
 ### Changed
 
+- Updated the CI matrix in `.github/workflows/ci.yml` to Python 3.11 through 3.14 and bumped `actions/checkout` and `actions/setup-python` to `@v7`.
 - Removed comments that restated the code, commented-out example calls, and the long Cuiabá evapotranspiration docstring. Public docstrings remain, along with short notes on CDS area order, request hashing, filename limits, units, and download locking.
+
+### Removed
+
+- Dropped support for Python 3.9 and 3.10; `requires-python` is now `>=3.11`.
 
 ## [2.1.0] - 2026-10-12
 
