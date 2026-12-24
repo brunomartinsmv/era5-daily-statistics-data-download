@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "era5-daily-statistics-data-download"
-version = "2.1.0"
+version = "2.2.0"
 description = "Tools to download ERA5 climate data from the Copernicus Climate Data Store (CDS)"
 readme = "README.md"
 requires-python = ">=3.11"

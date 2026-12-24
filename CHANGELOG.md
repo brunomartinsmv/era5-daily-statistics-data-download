@@ -10,6 +10,8 @@ include a short summary and link here rather than duplicating the full changelog
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-24
+
 ### Changed
 
 - Migrated packaging license metadata in `pyproject.toml` to PEP 639 (`license = "MIT"` and `license-files = ["LICENSE"]`), bumped the build requirement to `setuptools>=77.0.0`, and removed the deprecated MIT license classifier.
@@ -21,6 +23,8 @@ include a short summary and link here rather than duplicating the full changelog
 - Dropped support for Python 3.9 and 3.10; `requires-python` is now `>=3.11`.
 
 ## [2.1.0] - 2026-10-12
+
+Not tagged or published on its own; these changes were first released in 2.2.0.
 
 ### Added
 
@@ -101,7 +105,8 @@ include a short summary and link here rather than duplicating the full changelog
 - Example scripts and evapotranspiration analysis guide
 - Documentation organized under `docs/` with navigation README
 
-[Unreleased]: https://github.com/brunomartinsmv/era5-daily-statistics-data-download/compare/v2.1.0...HEAD
-[2.1.0]: https://github.com/brunomartinsmv/era5-daily-statistics-data-download/compare/v2.0.0...v2.1.0
+[Unreleased]: https://github.com/brunomartinsmv/era5-daily-statistics-data-download/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/brunomartinsmv/era5-daily-statistics-data-download/compare/v2.0.0...v2.2.0
+[2.1.0]: https://github.com/brunomartinsmv/era5-daily-statistics-data-download/compare/v2.0.0...v2.2.0
 [2.0.0]: https://github.com/brunomartinsmv/era5-daily-statistics-data-download/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/brunomartinsmv/era5-daily-statistics-data-download/releases/tag/v1.0.0
