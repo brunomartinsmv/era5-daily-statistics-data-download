@@ -12,6 +12,7 @@ include a short summary and link here rather than duplicating the full changelog
 
 ### Changed
 
+- Migrated packaging license metadata in `pyproject.toml` to PEP 639 (`license = "MIT"` and `license-files = ["LICENSE"]`), bumped the build requirement to `setuptools>=77.0.0`, and removed the deprecated MIT license classifier.
 - Updated the CI matrix in `.github/workflows/ci.yml` to Python 3.11 through 3.14 and bumped `actions/checkout` and `actions/setup-python` to `@v7`.
 - Removed comments that restated the code, commented-out example calls, and the long Cuiabá evapotranspiration docstring. Public docstrings remain, along with short notes on CDS area order, request hashing, filename limits, units, and download locking.
 
