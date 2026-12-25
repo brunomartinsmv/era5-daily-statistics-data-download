@@ -115,8 +115,6 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     targets = build_model_level_targets(download_args)
-    if not targets:
-        raise SystemExit("No download targets were generated.")
 
     print("=" * 72)
     print("ERA5 model-level download for Cuiaba (Ehrensperger setup)")

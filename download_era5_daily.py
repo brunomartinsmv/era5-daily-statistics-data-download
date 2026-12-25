@@ -99,7 +99,18 @@ class DownloadTarget:
 def _months_from_args(months: list[str] | None) -> list[str]:
     if months is None:
         return DEFAULT_MONTHS
-    return [f"{int(month):02d}" for month in months]
+    if not months:
+        raise SystemExit("--months must include at least one month between 1 and 12")
+    parsed: list[str] = []
+    for raw in months:
+        try:
+            month = int(raw)
+        except ValueError as exc:
+            raise SystemExit(f"Invalid month in --months: {raw!r} (expected integer 1-12)") from exc
+        if not 1 <= month <= 12:
+            raise SystemExit(f"Invalid month in --months: {raw!r} (must be between 1 and 12)")
+        parsed.append(f"{month:02d}")
+    return parsed
 
 
 def _validate_years(start_year: int, end_year: int, minimum_year: int = 1940) -> None:
@@ -180,8 +191,6 @@ def _filename_token(value: str) -> str:
 
 
 def _variable_name_part(variables: list[str]) -> str:
-    if not variables:
-        return ""
     if len(variables) <= 2:
         return "_" + "_".join(_filename_token(variable) for variable in variables)
     digest = hashlib.sha256(",".join(sorted(variables)).encode("utf-8")).hexdigest()[:8]
@@ -253,9 +262,6 @@ def download_era5_daily_stats(
         output=output_file,
         output_dir="downloads",
         area=area,
-        dry_run=False,
-        overwrite=overwrite,
-        sleep_seconds=sleep_seconds,
     )
     targets = build_daily_statistics_target(args)
     return retrieve_targets(DATASET_DAILY, targets, overwrite=overwrite, sleep_seconds=sleep_seconds) == 0
@@ -523,18 +529,19 @@ def retrieve_targets(
     successful_targets: list[DownloadTarget] | None = None,
     failure_messages: list[str] | None = None,
 ) -> int:
-    try:
-        import cdsapi
-    except Exception as exc:
-        raise RuntimeError("cdsapi is required for downloads. Install requirements and configure ~/.cdsapirc.") from exc
-
-    client = cdsapi.Client()
     failures = failure_messages if failure_messages is not None else []
     targets_to_download = [target for target in targets if overwrite or not target.output.exists()]
 
     if not targets_to_download:
         print("Nothing to download. All target files already exist.")
         return 0
+
+    try:
+        import cdsapi
+    except Exception as exc:
+        raise RuntimeError("cdsapi is required for downloads. Install requirements and configure ~/.cdsapirc.") from exc
+
+    client = cdsapi.Client()
 
     for index, target in enumerate(targets_to_download):
         target.output.parent.mkdir(parents=True, exist_ok=True)
@@ -548,7 +555,6 @@ def retrieve_targets(
                     attempted_download = True
                     print(f"[{target.label}] downloading -> {target.output}")
                     try:
-                        _discard_part_file(part_output)
                         client.retrieve(dataset, target.request).download(str(part_output))
                         if not overwrite and target.output.exists():
                             print(f"[{target.label}] already exists, skipping {target.output}")
@@ -669,7 +675,6 @@ def main(argv: list[str] | None = None) -> int:
         return run_download(args, DATASET_MODEL_LEVELS, build_model_level_targets(args))
 
     parser.error(f"Unknown preset: {args.preset}")
-    return 2
 
 
 if __name__ == "__main__":
