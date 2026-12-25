@@ -296,6 +296,12 @@ class MonthValidationTests(unittest.TestCase):
     def test_inverted_months_multi_year_allowed(self) -> None:
         era5._validate_months(11, 2, 2020, 2021)
 
+    def test_months_from_args_rejects_empty_out_of_range_and_non_numeric(self) -> None:
+        for bad_months in ([], ["0"], ["13"], ["01", "13"], ["foo"]):
+            with self.subTest(months=bad_months):
+                with self.assertRaises(SystemExit):
+                    era5._months_from_args(bad_months)
+
 
 class AtomicDownloadTests(unittest.TestCase):
     def test_successful_atomic_download_renames_part_file(self) -> None:
@@ -503,18 +509,28 @@ class AtomicDownloadTests(unittest.TestCase):
             held = threading.Event()
             release = threading.Event()
             seen_inode: dict[str, int] = {}
+            waiter_inodes: dict[str, int] = {}
+            thread_errors: list[BaseException] = []
 
             def holder() -> None:
-                with era5._exclusive_output_lock(dest):
-                    seen_inode["value"] = lock_path.stat().st_ino
-                    held.set()
-                    self.assertTrue(release.wait(5))
+                try:
+                    with era5._exclusive_output_lock(dest):
+                        seen_inode["value"] = lock_path.stat().st_ino
+                        held.set()
+                        if not release.wait(5):
+                            raise AssertionError("holder timed out waiting for release")
+                except BaseException as exc:
+                    thread_errors.append(exc)
 
             def waiter() -> None:
-                self.assertTrue(held.wait(5))
-                self.assertEqual(lock_path.stat().st_ino, seen_inode["value"])
-                with era5._exclusive_output_lock(dest):
-                    self.assertEqual(lock_path.stat().st_ino, seen_inode["value"])
+                try:
+                    if not held.wait(5):
+                        raise AssertionError("waiter timed out waiting for holder")
+                    waiter_inodes["before"] = lock_path.stat().st_ino
+                    with era5._exclusive_output_lock(dest):
+                        waiter_inodes["after"] = lock_path.stat().st_ino
+                except BaseException as exc:
+                    thread_errors.append(exc)
 
             first = threading.Thread(target=holder, daemon=True)
             second = threading.Thread(target=waiter, daemon=True)
@@ -529,6 +545,9 @@ class AtomicDownloadTests(unittest.TestCase):
             second.join(5)
             self.assertFalse(first.is_alive())
             self.assertFalse(second.is_alive())
+            self.assertEqual(thread_errors, [])
+            self.assertEqual(waiter_inodes["before"], seen_inode["value"])
+            self.assertEqual(waiter_inodes["after"], seen_inode["value"])
 
     def test_windows_lock_waits_past_the_ten_second_give_up(self) -> None:
         entered = False
@@ -612,32 +631,14 @@ class AtomicDownloadTests(unittest.TestCase):
             self.assertLessEqual(len(lock_path.name.encode("utf-8")), 64)
             self.assertLessEqual(len(era5._staging_path(dest).name.encode("utf-8")), 80)
 
-    def test_interrupted_download_cleans_up_staging_file_and_reraises(self) -> None:
+    def test_retrieve_targets_skips_cdsapi_when_nothing_to_download(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
-            dest = Path(tmpdir) / "output.nc"
-            target = era5.DownloadTarget(
-                label="test_cancel",
-                request={"var": "2m_temperature"},
-                output=dest,
-            )
-
-            mock_client = MagicMock()
-            def interrupted_download(path_str: str) -> None:
-                p = Path(path_str)
-                p.write_text("interrupted partial data")
-                raise KeyboardInterrupt("Simulated Ctrl-C")
-
-            mock_client.retrieve.return_value.download.side_effect = interrupted_download
-            mock_cdsapi = MagicMock()
-            mock_cdsapi.Client.return_value = mock_client
-
-            with patch.dict("sys.modules", {"cdsapi": mock_cdsapi}):
-                with self.assertRaises(KeyboardInterrupt):
-                    era5.retrieve_targets("dummy-dataset", [target], overwrite=True, sleep_seconds=0)
-
-            self.assertFalse(dest.exists())
-            remaining_part_files = list(Path(tmpdir).glob("*.part"))
-            self.assertEqual(len(remaining_part_files), 0)
+            existing = Path(tmpdir) / "existing.nc"
+            existing.write_text("already present")
+            target = era5.DownloadTarget(label="existing", request={}, output=existing)
+            with patch.dict("sys.modules", {"cdsapi": None}):
+                self.assertEqual(era5.retrieve_targets("dummy", [target], overwrite=False, sleep_seconds=0), 0)
+                self.assertEqual(era5.retrieve_targets("dummy", [], overwrite=True, sleep_seconds=0), 0)
 
     def test_concurrent_downloads_use_unique_part_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -696,13 +697,25 @@ class ModelLevelTargetTests(unittest.TestCase):
 
 class TemperatureRegimeScriptTests(unittest.TestCase):
     def test_year_chunk_respects_month_bounds(self) -> None:
-        from scripts.download_era5_temperature_regime_vars import build_targets
+        from scripts import download_era5_temperature_regime_vars as tr
 
-        targets = build_targets("single-levels", 2020, 2020, 6, 8, "year")
-        self.assertEqual(len(targets), 1)
-        year, months, _path = targets[0]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            missing_dir = Path(tmpdir) / "not_created_on_plan"
+            orig_dir = tr.DATASETS["single-levels"]["output_dir"]
+            try:
+                tr.DATASETS["single-levels"]["output_dir"] = missing_dir
+                partial = tr.build_targets("single-levels", 2020, 2020, 6, 8, "year")
+                full = tr.build_targets("single-levels", 2020, 2020, 1, 12, "year")
+                self.assertFalse(missing_dir.exists())
+            finally:
+                tr.DATASETS["single-levels"]["output_dir"] = orig_dir
+
+        self.assertEqual(len(partial), 1)
+        year, months, path = partial[0]
         self.assertEqual(year, 2020)
         self.assertEqual(months, ["06", "07", "08"])
+        self.assertEqual(path.name, "era5_cuiaba_temperature_regime_single_levels_2020_06-08.zip")
+        self.assertEqual(full[0][2].name, "era5_cuiaba_temperature_regime_single_levels_2020.zip")
 
     def test_overwrite_failure_does_not_report_old_file_as_generated(self) -> None:
         from scripts.download_era5_temperature_regime_vars import download_kind

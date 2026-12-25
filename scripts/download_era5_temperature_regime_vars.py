@@ -9,12 +9,17 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from download_era5_daily import DownloadTarget, retrieve_targets  # noqa: E402
+from download_era5_daily import (  # noqa: E402
+    DownloadTarget,
+    _target_months_for_year,
+    _validate_months,
+    _validate_years,
+    retrieve_targets,
+)
 
 YEAR_START = 2005
 YEAR_END = 2023
 AREA_CUIABA = [-15.0, -56.5, -16.5, -55.5]  # CDS order: N, W, S, E
-MONTHS = [f"{month:02d}" for month in range(1, 13)]
 DAYS = [f"{day:02d}" for day in range(1, 32)]
 TIMES = [f"{hour:02d}:00" for hour in range(24)]
 
@@ -33,7 +38,6 @@ DATASETS = {
                 "large_scale_precipitation",
             ],
             "area": AREA_CUIABA,
-            "month": MONTHS,
             "day": DAYS,
             "time": TIMES,
             "data_format": "grib",
@@ -54,7 +58,6 @@ DATASETS = {
                 "volumetric_soil_water_layer_2",
             ],
             "area": AREA_CUIABA,
-            "month": MONTHS,
             "day": DAYS,
             "time": TIMES,
             "data_format": "grib",
@@ -76,7 +79,6 @@ DATASETS = {
             ],
             "pressure_level": ["850", "700", "500"],
             "area": AREA_CUIABA,
-            "month": MONTHS,
             "day": DAYS,
             "time": TIMES,
             "data_format": "grib",
@@ -104,22 +106,19 @@ def build_targets(
 ) -> list[tuple[int, list[str], Path]]:
     cfg = DATASETS[kind]
     output_dir = cfg["output_dir"]
-    output_dir.mkdir(parents=True, exist_ok=True)
     prefix = cfg["prefix"]
     targets: list[tuple[int, list[str], Path]] = []
 
     for year in range(year_start, year_end + 1):
+        month_range = _target_months_for_year(year, year_start, year_end, month_start, month_end)
         if chunk_mode == "year":
-            start_month = month_start if year == year_start else 1
-            end_month = month_end if year == year_end else 12
-            months = [f"{month:02d}" for month in range(start_month, end_month + 1)]
-            targets.append((year, months, output_dir / f"{prefix}_{year}.zip"))
+            months = [f"{month:02d}" for month in month_range]
+            month_suffix = "" if len(months) == 12 else f"_{_month_label(months)}"
+            targets.append((year, months, output_dir / f"{prefix}_{year}{month_suffix}.zip"))
             continue
 
         if chunk_mode == "month":
-            start_month = month_start if year == year_start else 1
-            end_month = month_end if year == year_end else 12
-            for month in range(start_month, end_month + 1):
+            for month in month_range:
                 month_str = f"{month:02d}"
                 targets.append((year, [month_str], output_dir / f"{prefix}_{year}_{month_str}.zip"))
             continue
@@ -275,14 +274,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
 
-    if args.start_year > args.end_year:
-        raise SystemExit("--start-year cannot be greater than --end-year")
-    if not 1 <= args.start_month <= 12:
-        raise SystemExit("--start-month must be between 1 and 12")
-    if not 1 <= args.end_month <= 12:
-        raise SystemExit("--end-month must be between 1 and 12")
-    if args.start_year == args.end_year and args.start_month > args.end_month:
-        raise SystemExit("Within the same year, --start-month cannot be greater than --end-month")
+    _validate_years(args.start_year, args.end_year)
+    _validate_months(args.start_month, args.end_month, args.start_year, args.end_year)
     if args.sleep_seconds < 0:
         raise SystemExit("--sleep-seconds cannot be negative")
 
